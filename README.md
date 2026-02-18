@@ -8,7 +8,7 @@
 
 **A TUI-based AI Agent Orchestration Terminal for Vibe Coding**
 
-[English](#overview) | [中文](#概述)
+[Overview](#overview) | [Features](#features) | [Installation](#installation) | [Quick Start](#quick-start)
 
 </div>
 
@@ -34,7 +34,7 @@ VibeMux enables developers to:
 - **PTY Integration**: Full terminal emulation with ANSI support
 - **Non-Intrusive**: Uses environment variable injection, no modification to global configs
 - **IME Support**: Chinese input method (Pinyin) compatibility
-- **Smart Notifications**: Desktop notifications + optional webhooks
+- **Smart Notifications**: Desktop notifications, webhooks, and Telegram bot integration
 - **Auto-Approve**: Configurable auto-approval for common prompts
 
 ## Requirements
@@ -111,6 +111,9 @@ go build -o bin/vibemux
 | `a` | Control | Add new project |
 | `d` | Control | Delete selected project |
 | `p` | Control | Open Profile Manager |
+| `s` | Control | Suspend current session |
+| `t` | Control | Toggle Telegram notifications for project |
+| `w` | Control | Add git worktree |
 | `x` | Control | Close current session |
 | `q` | Control | Quit VibeMux |
 
@@ -137,6 +140,33 @@ Configure the terminal grid size in `config.json`:
 ```
 
 Supported layouts: 2x2, 2x3, 3x3
+
+### Telegram Notifications
+
+VibeMux can send notifications to your phone via Telegram when an agent completes a task or encounters an error.
+
+**Setup:**
+
+1. Create a Telegram bot via [@BotFather](https://t.me/BotFather) and copy the bot token
+2. Get your chat ID (send a message to your bot, then visit `https://api.telegram.org/bot<TOKEN>/getUpdates`)
+3. In VibeMux, press `p` to open Profile Manager, then `c` for System Settings
+4. Enter your bot token and chat ID in the Telegram fields
+5. Select a project and press `t` to enable Telegram notifications for that project
+
+**Configuration in `config.json`:**
+
+```json
+{
+  "grid_rows": 2,
+  "grid_cols": 2,
+  "telegram_token": "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11",
+  "telegram_chat_id": "-100123456789"
+}
+```
+
+Telegram is configured globally (one bot token + chat ID) but enabled **per project** with the `t` key. Projects with Telegram enabled show a `T` badge in the project list.
+
+**Triggers:** Task completed, errors only (not input-required or generic notifications).
 
 ### Profile Fields (Advanced)
 
@@ -169,162 +199,6 @@ VibeMux is built with:
 - **[Lip Gloss](https://github.com/charmbracelet/lipgloss)** - Declarative styling
 - **[Bubbles](https://github.com/charmbracelet/bubbles)** - TUI components
 - **[creack/pty](https://github.com/creack/pty)** - PTY wrapper for terminal emulation
-
----
-
-## 概述
-
-**VibeMux** 是一个基于 TUI（终端用户界面）的 AI 智能体编排与管理终端。可以把它想象成 `lazydocker` 或 `k9s`，但用于管理 **Claude Code** 和 **Codex** 实例。
-
-VibeMux 让开发者能够：
-- 并行运行多个 AI 智能体会话
-- 通过统一界面监控和交互
-- 为不同项目管理不同配置（Profiles）
-- 在智能体会话之间无缝切换
-
-## 功能特性
-
-- **多窗格布局**：同时查看和管理最多 9 个智能体会话（3x3 网格）
-- **配置管理**：创建和切换不同的配置方案
-- **多驱动支持**：按 Profile 选择 `claude` / `codex` / `ccr`
-- **PTY 集成**：完整的终端模拟，支持 ANSI
-- **非侵入式**：使用环境变量注入，不修改全局配置
-- **输入法支持**：中文拼音输入法兼容
-- **智能通知**：桌面通知 + 可选 Webhook
-- **自动确认**：常见提示的自动确认（可配置）
-
-## 系统要求
-
-- Go 1.25 或更高版本（仅源码编译需要）
-- 已安装 Claude Code CLI (`claude`) 或 Codex CLI (`codex`)
-  - Claude Code：`npm install -g @anthropic-ai/claude-code`
-- macOS / Linux（Windows 建议 WSL；原生 Windows 为实验性）
-
-## 安装
-
-### 一键安装（macOS / Linux / WSL）
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/UgOrange/vibemux/refs/heads/main/scripts/install.sh | bash
-```
-
-默认安装到 `~/.local/bin`，可用 `INSTALL_DIR=/path` 覆盖。
-
-### Go 安装（macOS / Linux / WSL）
-
-```bash
-go install github.com/lazyvibe/vibemux@latest
-```
-
-### 从源码编译
-
-```bash
-# 克隆仓库
-git clone https://github.com/lazyvibe/vibemux.git
-cd vibemux
-
-# 编译
-go build -o bin/vibemux
-
-# 运行
-./bin/vibemux
-```
-
-## 快速开始
-
-1. **首次运行设置**
-
-   首次启动时，VibeMux 会引导你完成初始设置：
-   - 配置 Claude Code CLI 路径
-   - 创建默认配置方案
-
-2. **添加项目**
-
-   按 `a` 添加新项目：
-   - 输入项目名称
-   - 输入项目路径（支持 `~` 展开和 Tab 补全）
-   - 选择配置方案（可选）
-
-3. **启动会话**
-
-   在项目上按 `Enter` 启动 AI 智能体会话。
-
-4. **与智能体交互**
-
-   按 `F12` 切换 **控制模式** 和 **终端模式**：
-   - **控制模式** (`CTRL`)：在窗格和项目间导航
-   - **终端模式** (`TERM`)：直接向智能体会话输入
-
-## 快捷键
-
-| 按键 | 模式 | 操作 |
-|------|------|------|
-| `Tab` / `Shift+Tab` | 控制 | 在窗格间循环焦点 |
-| `h/j/k/l` 或方向键 | 控制 | 窗格内导航 |
-| `PgUp` / `PgDn` | 控制 | 滚动终端内容 |
-| `Enter` | 控制 | 启动会话 / 进入终端模式 |
-| `F12` | 任意 | 切换控制/终端模式 |
-| `a` | 控制 | 添加新项目 |
-| `d` | 控制 | 删除选中项目 |
-| `p` | 控制 | 打开配置管理器 |
-| `x` | 控制 | 关闭当前会话 |
-| `q` | 控制 | 退出 VibeMux |
-
-## 配置
-
-VibeMux 将配置存储在 `~/.config/vibemux/`：
-
-```
-~/.config/vibemux/
-├── config.json      # 主配置
-├── projects.json    # 项目定义
-└── profiles.json    # 配置方案定义
-```
-
-### 网格布局
-
-在 `config.json` 中配置终端网格大小：
-
-```json
-{
-  "grid_rows": 2,
-  "grid_cols": 2
-}
-```
-
-支持布局：2x2、2x3、3x3
-
-### Profile 高级字段
-
-`profiles.json` 中可直接编辑：
-
-```json
-{
-  "id": "default",
-  "name": "Default",
-  "command": "claude",
-  "env_vars": {
-    "CLAUDE_CONFIG_DIR": "~/.config/vibemux/claude/default"
-  },
-  "auto_approve": "vibe",
-  "notification": {
-    "desktop": true,
-    "webhook_url": ""
-  }
-}
-```
-
-`auto_approve` 可选：`none`、`safe`、`vibe`、`yolo`。
-说明：目前自动应答仅对 `vibe` 和 `yolo` 生效。
-
-## 技术架构
-
-VibeMux 使用以下技术构建：
-
-- **[Bubble Tea](https://github.com/charmbracelet/bubbletea)** - Elm 架构 TUI 框架
-- **[Lip Gloss](https://github.com/charmbracelet/lipgloss)** - 声明式样式
-- **[Bubbles](https://github.com/charmbracelet/bubbles)** - TUI 组件库
-- **[creack/pty](https://github.com/creack/pty)** - PTY 封装，用于终端模拟
 
 ---
 

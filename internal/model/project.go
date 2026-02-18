@@ -20,6 +20,8 @@ type Project struct {
 	LastUsed int64 `json:"last_used"`
 	// CreatedAt is when the project was added.
 	CreatedAt int64 `json:"created_at"`
+	// TelegramEnabled controls per-project Telegram notifications.
+	TelegramEnabled bool `json:"telegram_enabled,omitempty"`
 }
 
 // NewProject creates a new project with a generated UUID.

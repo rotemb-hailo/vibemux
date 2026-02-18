@@ -28,6 +28,10 @@ type Config struct {
 	GridRows int `json:"grid_rows,omitempty"`
 	// GridCols is the number of terminal columns in the grid layout.
 	GridCols int `json:"grid_cols,omitempty"`
+	// TelegramToken is the Telegram Bot API token for notifications.
+	TelegramToken string `json:"telegram_token,omitempty"`
+	// TelegramChatID is the Telegram chat ID for notifications.
+	TelegramChatID string `json:"telegram_chat_id,omitempty"`
 }
 
 // DefaultConfig returns a config with sensible defaults.

@@ -84,17 +84,19 @@ func (w *outputWatcher) Process(project *model.Project, profile *model.Profile, 
 			}
 			if reError.MatchString(line) {
 				events = appendEventIfNew(events, w, notify.Event{
-					Type:    notify.EventError,
-					Title:   "Error",
-					Message: line,
+					Type:       notify.EventError,
+					Title:      "Error",
+					Message:    line,
+					OutputTail: w.lastOutputLines(5),
 				}, project, now)
 				continue
 			}
 			if reCompleted.MatchString(line) {
 				events = appendEventIfNew(events, w, notify.Event{
-					Type:    notify.EventTaskCompleted,
-					Title:   "Task completed",
-					Message: line,
+					Type:       notify.EventTaskCompleted,
+					Title:      "Task completed",
+					Message:    line,
+					OutputTail: w.lastOutputLines(5),
 				}, project, now)
 				continue
 			}
@@ -150,6 +152,15 @@ func (w *outputWatcher) shouldAutoReply(line string) bool {
 	}
 	w.lastEvents[key] = time.Now()
 	return true
+}
+
+// lastOutputLines returns the last n lines from the text tail buffer.
+func (w *outputWatcher) lastOutputLines(n int) string {
+	if w.textTail == "" {
+		return ""
+	}
+	lines := tailLines(w.textTail, n)
+	return strings.Join(lines, "\n")
 }
 
 func (w *outputWatcher) ConsumeAutoReply() string {

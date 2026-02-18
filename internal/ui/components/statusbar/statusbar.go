@@ -86,6 +86,7 @@ func (m Model) View() string {
 			m.renderKey("p", "profiles"),
 			m.renderKey("s", "suspend"),
 			m.renderKey("x", "close"),
+			m.renderKey("t", "telegram"),
 			m.renderKey("d", "delete"),
 			m.renderKey("←/→", "pane"),
 			m.renderKey("q", "quit"),

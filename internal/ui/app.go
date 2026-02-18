@@ -796,8 +796,16 @@ func (a *App) showSettingsDialog() {
 	rows := strconv.Itoa(a.gridRows)
 	cols := strconv.Itoa(a.gridCols)
 	value := rows + "x" + cols
+	tgToken := ""
+	tgChatID := ""
+	if a.config != nil {
+		tgToken = a.config.TelegramToken
+		tgChatID = a.config.TelegramChatID
+	}
 	a.settingsDialog = dialog.NewInputDialog("System Settings", []dialog.InputField{
 		{Label: "Grid Max (4/6/9 or 2x2/2x3/3x3)", Placeholder: "4/6/9", Value: value},
+		{Label: "Telegram Bot Token", Placeholder: "123456:ABC-DEF... (optional)", Value: tgToken},
+		{Label: "Telegram Chat ID", Placeholder: "-100123456789 (optional)", Value: tgChatID},
 	})
 	a.settingsDialog.SetSize(a.width, a.height)
 	a.dialogMode = DialogSettings
@@ -1152,7 +1160,7 @@ func (a *App) profileForProject(project *model.Project) *model.Profile {
 	return nil
 }
 
-func (a *App) dispatchNotifications(profile *model.Profile, events []notify.Event) tea.Cmd {
+func (a *App) dispatchNotifications(project *model.Project, profile *model.Profile, events []notify.Event) tea.Cmd {
 	if a.notifier == nil || len(events) == 0 {
 		return nil
 	}
@@ -1160,9 +1168,17 @@ func (a *App) dispatchNotifications(profile *model.Profile, events []notify.Even
 	if profile != nil {
 		cfg = profile.Notification
 	}
+	tg := notify.TelegramConfig{}
+	if a.config != nil {
+		tg.Token = a.config.TelegramToken
+		tg.ChatID = a.config.TelegramChatID
+	}
+	if project != nil {
+		tg.Enabled = project.TelegramEnabled
+	}
 	return func() tea.Msg {
 		for _, ev := range events {
-			a.notifier.Dispatch(a.ctx, cfg, ev)
+			a.notifier.Dispatch(a.ctx, cfg, tg, ev)
 		}
 		return nil
 	}

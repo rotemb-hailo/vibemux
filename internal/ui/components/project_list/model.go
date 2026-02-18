@@ -297,6 +297,9 @@ func (m Model) renderItem(item Item, selected bool, maxWidth int) string {
 
 	// Name
 	name := item.Project.DisplayName()
+	if item.Project.TelegramEnabled {
+		name += " " + lipgloss.NewStyle().Foreground(styles.Accent).Render("T")
+	}
 	if len(name) > maxWidth-8 {
 		name = name[:maxWidth-11] + "..."
 	}

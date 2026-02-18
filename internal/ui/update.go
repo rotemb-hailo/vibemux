@@ -2,9 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lazyvibe/vibemux/internal/app"
 	"github.com/lazyvibe/vibemux/internal/model"
 )
 
@@ -180,7 +182,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			profile := a.profileForProject(project)
 			events := watcher.Process(project, profile, msg.Data)
-			notifyCmd = a.dispatchNotifications(profile, events)
+			notifyCmd = a.dispatchNotifications(project, profile, events)
 			if reply := watcher.ConsumeAutoReply(); reply != "" {
 				if session, ok := a.engine.GetSession(msg.ProjectID); ok && session.Status() == model.SessionStatusRunning {
 					session.Write([]byte(reply))
@@ -336,6 +338,20 @@ func (a App) handleDialogUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err := a.updateGridSettings(rows, cols); err != nil {
 				a.statusBar.SetMessage("Error saving config: "+err.Error(), true)
 				return a, nil
+			}
+			// Save Telegram settings
+			if a.config != nil && a.configDir != "" {
+				tgToken := ""
+				tgChatID := ""
+				if len(values) > 1 {
+					tgToken = strings.TrimSpace(values[1])
+				}
+				if len(values) > 2 {
+					tgChatID = strings.TrimSpace(values[2])
+				}
+				a.config.TelegramToken = tgToken
+				a.config.TelegramChatID = tgChatID
+				_ = app.SaveConfig(a.configDir, a.config)
 			}
 			a.statusBar.SetMessage(fmt.Sprintf("Grid set to %dx%d", rows, cols), false)
 			a.dialogMode = DialogManageProfiles
@@ -565,6 +581,19 @@ func (a App) handleProjectsKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		project := a.projectList.SelectedProject()
 		if project != nil {
 			a.showWorktreeDialog(project)
+		}
+		return a, nil
+	case key.Matches(msg, a.keys.ToggleTelegram):
+		project := a.projectList.SelectedProject()
+		if project != nil {
+			project.TelegramEnabled = !project.TelegramEnabled
+			_ = a.store.Update(a.ctx, project)
+			state := "disabled"
+			if project.TelegramEnabled {
+				state = "enabled"
+			}
+			a.statusBar.SetMessage("Telegram notifications "+state+" for "+project.DisplayName(), false)
+			return a, a.loadProjects()
 		}
 		return a, nil
 	}
