@@ -235,6 +235,8 @@ func (m Model) View() string {
 		statusInfo = lipgloss.NewStyle().Foreground(styles.StatusStopped).Render("STOPPED")
 	case model.SessionStatusError:
 		statusInfo = lipgloss.NewStyle().Foreground(styles.StatusError).Render("ERROR")
+	case model.SessionStatusSuspended:
+		statusInfo = lipgloss.NewStyle().Foreground(styles.StatusSuspended).Render("SUSPENDED")
 	default:
 		statusInfo = lipgloss.NewStyle().Foreground(styles.StatusIdle).Render("IDLE")
 	}
@@ -254,6 +256,8 @@ func (m Model) View() string {
 		content = m.renderPlaceholder("Select a project and press Enter to start", innerWidth)
 	} else if m.status == model.SessionStatusIdle {
 		content = m.renderPlaceholder("Press Enter to start session", innerWidth)
+	} else if m.status == model.SessionStatusSuspended {
+		content = m.renderScreen() // Show last output, session is frozen
 	} else {
 		content = m.renderScreen()
 	}
@@ -359,6 +363,8 @@ func (m Model) statusIcon() string {
 		color = styles.StatusStopped
 	case model.SessionStatusError:
 		color = styles.StatusError
+	case model.SessionStatusSuspended:
+		color = styles.StatusSuspended
 	default:
 		color = styles.StatusIdle
 	}

@@ -22,8 +22,10 @@ var (
 
 // data represents the JSON file structure.
 type data struct {
-	Projects []model.Project `json:"projects"`
-	Profiles []model.Profile `json:"profiles"`
+	Projects  []model.Project     `json:"projects"`
+	Profiles  []model.Profile     `json:"profiles"`
+	Sessions  []model.SessionInfo `json:"sessions,omitempty"`
+	Worktrees []model.Worktree    `json:"worktrees,omitempty"`
 }
 
 // JSONStore implements Store using JSON file persistence.
@@ -287,6 +289,134 @@ func (s *JSONStore) GetDefault(_ context.Context) (*model.Profile, error) {
 	}
 
 	return nil, ErrNotFound
+}
+
+// ---------- SessionInfoStore Implementation ----------
+
+// ListSessionInfos returns all session infos for a project.
+func (s *JSONStore) ListSessionInfos(_ context.Context, projectID string) ([]model.SessionInfo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var result []model.SessionInfo
+	for _, info := range s.data.Sessions {
+		if info.ProjectID == projectID {
+			result = append(result, info)
+		}
+	}
+	return result, nil
+}
+
+// GetActiveSessionInfo returns a running or suspended session info for a project+worktree.
+func (s *JSONStore) GetActiveSessionInfo(_ context.Context, projectID, worktreeID string) (*model.SessionInfo, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for i := range s.data.Sessions {
+		info := &s.data.Sessions[i]
+		if info.ProjectID == projectID && info.WorktreeID == worktreeID &&
+			(info.Status == model.SessionStatusRunning || info.Status == model.SessionStatusSuspended) {
+			result := *info
+			return &result, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// SaveSessionInfo creates or updates a session info.
+func (s *JSONStore) SaveSessionInfo(_ context.Context, info *model.SessionInfo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Sessions {
+		if s.data.Sessions[i].ID == info.ID {
+			s.data.Sessions[i] = *info
+			s.modified = true
+			return s.save()
+		}
+	}
+
+	s.data.Sessions = append(s.data.Sessions, *info)
+	s.modified = true
+	return s.save()
+}
+
+// DeleteSessionInfo removes a session info by ID.
+func (s *JSONStore) DeleteSessionInfo(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Sessions {
+		if s.data.Sessions[i].ID == id {
+			s.data.Sessions = append(s.data.Sessions[:i], s.data.Sessions[i+1:]...)
+			s.modified = true
+			return s.save()
+		}
+	}
+	return ErrNotFound
+}
+
+// ---------- WorktreeStore Implementation ----------
+
+// ListWorktrees returns all worktrees for a project.
+func (s *JSONStore) ListWorktrees(_ context.Context, projectID string) ([]model.Worktree, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var result []model.Worktree
+	for _, wt := range s.data.Worktrees {
+		if wt.ProjectID == projectID {
+			result = append(result, wt)
+		}
+	}
+	return result, nil
+}
+
+// GetWorktree retrieves a worktree by ID.
+func (s *JSONStore) GetWorktree(_ context.Context, id string) (*model.Worktree, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for i := range s.data.Worktrees {
+		if s.data.Worktrees[i].ID == id {
+			wt := s.data.Worktrees[i]
+			return &wt, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// SaveWorktree creates or updates a worktree.
+func (s *JSONStore) SaveWorktree(_ context.Context, wt *model.Worktree) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Worktrees {
+		if s.data.Worktrees[i].ID == wt.ID {
+			s.data.Worktrees[i] = *wt
+			s.modified = true
+			return s.save()
+		}
+	}
+
+	s.data.Worktrees = append(s.data.Worktrees, *wt)
+	s.modified = true
+	return s.save()
+}
+
+// DeleteWorktree removes a worktree by ID.
+func (s *JSONStore) DeleteWorktree(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.data.Worktrees {
+		if s.data.Worktrees[i].ID == id {
+			s.data.Worktrees = append(s.data.Worktrees[:i], s.data.Worktrees[i+1:]...)
+			s.modified = true
+			return s.save()
+		}
+	}
+	return ErrNotFound
 }
 
 func (s *JSONStore) normalizeProfiles() bool {

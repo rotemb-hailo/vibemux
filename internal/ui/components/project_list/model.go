@@ -12,8 +12,9 @@ import (
 
 // Item represents a project in the list.
 type Item struct {
-	Project model.Project
-	Running bool
+	Project   model.Project
+	Running   bool
+	Suspended bool
 }
 
 // Model is the project list component.
@@ -53,13 +54,22 @@ func (m Model) IsFocused() bool {
 
 // SetProjects updates the project list.
 func (m *Model) SetProjects(projects []model.Project, runningIDs map[string]bool) {
+	m.SetProjectsWithSuspended(projects, runningIDs, nil)
+}
+
+// SetProjectsWithSuspended updates the project list with both running and suspended info.
+func (m *Model) SetProjectsWithSuspended(projects []model.Project, runningIDs, suspendedIDs map[string]bool) {
 	m.items = make([]Item, len(projects))
 	for i, p := range projects {
 		running := false
+		suspended := false
 		if runningIDs != nil {
 			running = runningIDs[p.ID]
 		}
-		m.items[i] = Item{Project: p, Running: running}
+		if suspendedIDs != nil && !running {
+			suspended = suspendedIDs[p.ID]
+		}
+		m.items[i] = Item{Project: p, Running: running, Suspended: suspended}
 	}
 }
 
@@ -81,6 +91,22 @@ func (m *Model) SetRunning(projectID string, running bool) {
 	for i := range m.items {
 		if m.items[i].Project.ID == projectID {
 			m.items[i].Running = running
+			if running {
+				m.items[i].Suspended = false
+			}
+			return
+		}
+	}
+}
+
+// SetSuspended updates the suspended state for a project.
+func (m *Model) SetSuspended(projectID string, suspended bool) {
+	for i := range m.items {
+		if m.items[i].Project.ID == projectID {
+			m.items[i].Suspended = suspended
+			if suspended {
+				m.items[i].Running = false
+			}
 			return
 		}
 	}
@@ -263,6 +289,8 @@ func (m Model) renderItem(item Item, selected bool, maxWidth int) string {
 	var dot string
 	if item.Running {
 		dot = lipgloss.NewStyle().Foreground(styles.StatusRunning).Render("● ")
+	} else if item.Suspended {
+		dot = lipgloss.NewStyle().Foreground(styles.StatusSuspended).Render("⏸ ")
 	} else {
 		dot = lipgloss.NewStyle().Foreground(styles.StatusIdle).Render("○ ")
 	}
@@ -336,6 +364,8 @@ func (m Model) renderDetails(width, height int) string {
 		status := "IDLE"
 		if selected.Running {
 			status = "RUNNING"
+		} else if selected.Suspended {
+			status = "SUSPENDED"
 		}
 
 		lines = append(lines,

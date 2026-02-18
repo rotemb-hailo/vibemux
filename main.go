@@ -64,7 +64,7 @@ func main() {
 		CodexPath:  config.CodexPath,
 	}
 	engine := runtime.NewEngineWithConfig(driverCfg)
-	defer engine.CloseAll()
+	defer engine.SuspendAll()
 
 	// Create application
 	application := ui.New(s, engine, config, configDir)

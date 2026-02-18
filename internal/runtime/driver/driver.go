@@ -7,12 +7,18 @@ import (
 	"github.com/lazyvibe/vibemux/internal/model"
 )
 
+// SessionOpts holds optional session-related flags for command building.
+type SessionOpts struct {
+	SessionID       string // For new sessions: passed as --session-id
+	ResumeSessionID string // For resume: passed as --resume
+}
+
 // Driver defines the interface for building process commands.
 type Driver interface {
 	// Name returns the driver identifier.
 	Name() string
 	// BuildCommand constructs the exec.Cmd for the given profile and working directory.
-	BuildCommand(workDir string, profile *model.Profile) (*exec.Cmd, error)
+	BuildCommand(workDir string, profile *model.Profile, opts SessionOpts) (*exec.Cmd, error)
 	// Validate checks if the profile configuration is valid for this driver.
 	Validate(profile *model.Profile) error
 }

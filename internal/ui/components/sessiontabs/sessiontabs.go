@@ -34,10 +34,11 @@ type TabStyles struct {
 	TabActive     lipgloss.Style
 	TabHasNew     lipgloss.Style
 	StatusDot     lipgloss.Style
-	StatusRunning lipgloss.Color
-	StatusIdle    lipgloss.Color
-	StatusStopped lipgloss.Color
-	StatusError   lipgloss.Color
+	StatusRunning   lipgloss.Color
+	StatusIdle      lipgloss.Color
+	StatusStopped   lipgloss.Color
+	StatusError     lipgloss.Color
+	StatusSuspended lipgloss.Color
 	CloseBtn      lipgloss.Style
 	CloseBtnHover lipgloss.Style
 }
@@ -88,10 +89,11 @@ func DefaultTabStyles() TabStyles {
 		StatusDot: lipgloss.NewStyle().
 			Bold(true),
 
-		StatusRunning: green,
-		StatusIdle:    textMuted,
-		StatusStopped: amber,
-		StatusError:   red,
+		StatusRunning:   green,
+		StatusIdle:      textMuted,
+		StatusStopped:   amber,
+		StatusError:     red,
+		StatusSuspended: lipgloss.Color("#FAB387"),
 
 		CloseBtn: lipgloss.NewStyle().
 			Foreground(textMuted).
@@ -249,6 +251,8 @@ func (m *Model) View() string {
 			dotColor = m.styles.StatusStopped
 		case model.SessionStatusError:
 			dotColor = m.styles.StatusError
+		case model.SessionStatusSuspended:
+			dotColor = m.styles.StatusSuspended
 		default:
 			dotColor = m.styles.StatusIdle
 		}

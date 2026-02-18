@@ -8,9 +8,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lazyvibe/vibemux/internal/app"
+	gitpkg "github.com/lazyvibe/vibemux/internal/git"
 	"github.com/lazyvibe/vibemux/internal/model"
 	"github.com/lazyvibe/vibemux/internal/notify"
 	"github.com/lazyvibe/vibemux/internal/runtime"
+	"github.com/lazyvibe/vibemux/internal/runtime/driver"
 	"github.com/lazyvibe/vibemux/internal/store"
 	"github.com/lazyvibe/vibemux/internal/ui/components/dialog"
 	profilelist "github.com/lazyvibe/vibemux/internal/ui/components/profile_list"
@@ -55,6 +57,7 @@ const (
 	DialogEditProfile
 	DialogSettings
 	DialogCommand
+	DialogAddWorktree
 )
 
 // TerminalInstance holds data for a single terminal session.
@@ -78,6 +81,7 @@ type App struct {
 	profileDialog  dialog.InputDialog
 	settingsDialog dialog.InputDialog
 	commandDialog  dialog.InputDialog
+	worktreeDialog dialog.InputDialog
 
 	// State
 	focus      FocusArea
@@ -96,6 +100,7 @@ type App struct {
 	projects      []model.Project
 	profiles      []model.Profile
 	profileEditID string
+	sessionInfos  map[string]*model.SessionInfo // keyed by projectID (or projectID:worktreeID)
 
 	configDir string
 	config    *app.Config
@@ -120,6 +125,7 @@ func New(s *store.JSONStore, e *runtime.DefaultEngine, cfg *app.Config, configDi
 		sessionTabs:    sessiontabs.New(),
 		terminals:      make(map[string]*TerminalInstance),
 		outputWatchers: make(map[string]*outputWatcher),
+		sessionInfos:   make(map[string]*model.SessionInfo),
 		statusBar:      status,
 		addDialog: dialog.NewInputDialog("Add Project", []dialog.InputField{
 			{Label: "Project Name", Placeholder: "my-awesome-project"},
@@ -255,6 +261,7 @@ func (a *App) updateAddDialogProfiles() {
 }
 
 // startSession starts a PTY session for the selected project.
+// It checks for a suspended session and auto-resumes if found.
 func (a *App) startSession(project *model.Project) tea.Cmd {
 	return func() tea.Msg {
 		// Get profile for project
@@ -264,11 +271,31 @@ func (a *App) startSession(project *model.Project) tea.Cmd {
 			profile, _ = a.store.GetDefault(a.ctx)
 		}
 
-		// Create session
-		_, err = a.engine.CreateSession(a.ctx, project, profile)
+		// Check for a suspended session to resume
+		existingInfo, err := a.store.GetActiveSessionInfo(a.ctx, project.ID, "")
+		if err == nil && existingInfo != nil && existingInfo.Status == model.SessionStatusSuspended {
+			// Auto-resume: use --resume with the stored Claude session ID
+			_, err = a.engine.ResumeSession(a.ctx, project, profile, existingInfo.ClaudeSessionID)
+			if err != nil {
+				return ErrorMsg{Err: err}
+			}
+			// Update session info to running
+			existingInfo.MarkRunning()
+			_ = a.store.SaveSessionInfo(a.ctx, existingInfo)
+			return SessionStartedMsg{ProjectID: project.ID}
+		}
+
+		// New session: create with fresh session opts
+		opts := driver.SessionOpts{}
+		session, err := a.engine.CreateSession(a.ctx, project, profile, opts)
 		if err != nil {
 			return ErrorMsg{Err: err}
 		}
+
+		// Persist session info
+		info := model.NewSessionInfo(project.ID, "", project.Path, project.ProfileID)
+		info.ClaudeSessionID = session.ClaudeSessionID()
+		_ = a.store.SaveSessionInfo(a.ctx, info)
 
 		return SessionStartedMsg{ProjectID: project.ID}
 	}
@@ -355,11 +382,52 @@ func (a *App) closeSession(projectID string) {
 	}
 	_ = a.engine.CloseSession(projectID)
 	a.projectList.SetRunning(projectID, false)
+	a.projectList.SetSuspended(projectID, false)
 	a.sessionTabs.RemoveTab(projectID)
 	delete(a.terminals, projectID)
 	delete(a.outputWatchers, projectID)
+	delete(a.sessionInfos, projectID)
+	// Delete session info from store (close = discard context)
+	if info, err := a.store.GetActiveSessionInfo(a.ctx, projectID, ""); err == nil && info != nil {
+		_ = a.store.DeleteSessionInfo(a.ctx, info.ID)
+	}
 	a.normalizeActivePane()
 	a.SetSize(a.width, a.height)
+}
+
+func (a *App) suspendSession(projectID string) tea.Cmd {
+	if projectID == "" {
+		return nil
+	}
+
+	// Get claude session ID before suspending
+	var claudeSessionID string
+	if session, ok := a.engine.GetSession(projectID); ok {
+		claudeSessionID = session.ClaudeSessionID()
+	}
+
+	_ = a.engine.SuspendSession(projectID)
+
+	// Update project list indicators
+	a.projectList.SetRunning(projectID, false)
+	a.projectList.SetSuspended(projectID, true)
+
+	// Remove the terminal pane from the grid to free space
+	a.sessionTabs.RemoveTab(projectID)
+	delete(a.terminals, projectID)
+	delete(a.outputWatchers, projectID)
+	delete(a.sessionInfos, projectID)
+	a.normalizeActivePane()
+	a.SetSize(a.width, a.height)
+
+	// Update session info in store
+	return func() tea.Msg {
+		if info, err := a.store.GetActiveSessionInfo(a.ctx, projectID, ""); err == nil && info != nil {
+			info.MarkSuspended()
+			_ = a.store.SaveSessionInfo(a.ctx, info)
+		}
+		return SessionSuspendedMsg{ProjectID: projectID, ClaudeSessionID: claudeSessionID}
+	}
 }
 
 func (a *App) profileManagerSize() (int, int) {
@@ -769,6 +837,15 @@ func (a *App) showProfileDialog(profile *model.Profile) {
 	a.dialogMode = DialogEditProfile
 }
 
+func (a *App) showWorktreeDialog(project *model.Project) {
+	a.worktreeDialog = dialog.NewInputDialog("Add Worktree", []dialog.InputField{
+		{Label: "Branch Name", Placeholder: "feature-xyz"},
+		{Label: "Path (auto)", Placeholder: "(auto-generated)"},
+	})
+	a.worktreeDialog.SetSize(a.width, a.height)
+	a.dialogMode = DialogAddWorktree
+}
+
 // hideDialog hides any open dialog.
 func (a *App) hideDialog() {
 	a.dialogMode = DialogNone
@@ -812,12 +889,66 @@ func (a *App) executeCommand(input string) tea.Cmd {
 	switch strings.ToLower(cmd) {
 	case "q", "wq", "quit", "exit":
 		a.quitting = true
-		a.engine.CloseAll()
+		a.suspendAllAndPersist()
 		return tea.Quit
 	default:
 		a.statusBar.SetMessage("Unknown command: "+cmd, true)
 		return nil
 	}
+}
+
+// createWorktree creates a new git worktree from dialog values.
+func (a *App) createWorktree() tea.Cmd {
+	values := a.worktreeDialog.Values()
+	branch := strings.TrimSpace(values[0])
+	customPath := ""
+	if len(values) > 1 {
+		customPath = strings.TrimSpace(values[1])
+	}
+
+	if branch == "" {
+		a.statusBar.SetMessage("Branch name is required", true)
+		return nil
+	}
+
+	project := a.projectList.SelectedProject()
+	if project == nil {
+		a.statusBar.SetMessage("No project selected", true)
+		return nil
+	}
+
+	return func() tea.Msg {
+		worktreePath := customPath
+		if worktreePath == "" {
+			worktreePath = gitDefaultWorktreePath(project.Path, branch)
+		}
+
+		if err := gitAddWorktree(project.Path, worktreePath, branch); err != nil {
+			return ErrorMsg{Err: err}
+		}
+
+		wt := model.NewWorktree(project.ID, branch, worktreePath, false)
+		if err := a.store.SaveWorktree(a.ctx, wt); err != nil {
+			return ErrorMsg{Err: err}
+		}
+
+		return ProjectsLoadedMsg{} // Trigger refresh
+	}
+}
+
+// suspendAllAndPersist suspends all running sessions and updates their store entries.
+func (a *App) suspendAllAndPersist() {
+	// Update all running session infos to suspended before engine suspends them
+	for _, session := range a.engine.ListSessions() {
+		if session.Status() == model.SessionStatusRunning {
+			projectID := session.ID()
+			if info, err := a.store.GetActiveSessionInfo(a.ctx, projectID, ""); err == nil && info != nil {
+				info.MarkSuspended()
+				_ = a.store.SaveSessionInfo(a.ctx, info)
+			}
+		}
+	}
+	a.engine.SuspendAll()
 }
 
 // createProject creates a new project from dialog values.
@@ -1035,6 +1166,16 @@ func (a *App) dispatchNotifications(profile *model.Profile, events []notify.Even
 		}
 		return nil
 	}
+}
+
+// gitAddWorktree is a bridge to the git package.
+func gitAddWorktree(repoPath, worktreePath, branch string) error {
+	return gitpkg.AddWorktree(repoPath, worktreePath, branch)
+}
+
+// gitDefaultWorktreePath is a bridge to the git package.
+func gitDefaultWorktreePath(repoPath, branch string) string {
+	return gitpkg.DefaultWorktreePath(repoPath, branch)
 }
 
 func (a *App) resolveProfileID(input string) (string, error) {

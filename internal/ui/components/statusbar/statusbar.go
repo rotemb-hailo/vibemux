@@ -84,11 +84,10 @@ func (m Model) View() string {
 			m.renderKey("Enter", "run/term"),
 			m.renderKey("a", "add"),
 			m.renderKey("p", "profiles"),
-			m.renderKey("d", "delete"),
+			m.renderKey("s", "suspend"),
 			m.renderKey("x", "close"),
+			m.renderKey("d", "delete"),
 			m.renderKey("←/→", "pane"),
-			m.renderKey("↑/↓", "pane"),
-			m.renderKey("Shift+↑/↓", "page"),
 			m.renderKey("q", "quit"),
 		)
 	}

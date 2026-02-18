@@ -59,10 +59,11 @@ var (
 
 // Session status colors
 var (
-	StatusRunning = Green
-	StatusIdle    = Overlay0
-	StatusStopped = Yellow
-	StatusError   = Red
+	StatusRunning   = Green
+	StatusIdle      = Overlay0
+	StatusStopped   = Yellow
+	StatusError     = Red
+	StatusSuspended = Peach
 )
 
 // Gradient effects (simulated with patterns)
@@ -156,6 +157,10 @@ var (
 	StatusErrorStyle = lipgloss.NewStyle().
 				Foreground(StatusError).
 				Bold(true)
+
+	StatusSuspendedStyle = lipgloss.NewStyle().
+				Foreground(StatusSuspended).
+				Bold(true)
 )
 
 // StatusBar styles
@@ -245,6 +250,8 @@ func StatusColor(status string) lipgloss.Color {
 		return StatusStopped
 	case "error":
 		return StatusError
+	case "suspended":
+		return StatusSuspended
 	default:
 		return StatusIdle
 	}
@@ -285,6 +292,7 @@ var (
 	IconTerminal  = "💻"
 	IconRunning   = "▶️"
 	IconStopped   = "⏹️"
+	IconSuspended = "⏸"
 	IconError     = "❌"
 	IconSuccess   = "✅"
 	IconWarning   = "⚠️"

@@ -23,7 +23,7 @@ func (d *CCRDriver) Name() string {
 }
 
 // BuildCommand constructs the command for CCR execution.
-func (d *CCRDriver) BuildCommand(workDir string, profile *model.Profile) (*exec.Cmd, error) {
+func (d *CCRDriver) BuildCommand(workDir string, profile *model.Profile, _ SessionOpts) (*exec.Cmd, error) {
 	if err := d.Validate(profile); err != nil {
 		return nil, err
 	}

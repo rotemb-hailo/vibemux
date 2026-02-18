@@ -256,6 +256,8 @@ func (a App) renderWithDialog(_ string) string {
 		dialogView = a.settingsDialog.View()
 	case DialogCommand:
 		dialogView = a.commandDialog.View()
+	case DialogAddWorktree:
+		dialogView = a.worktreeDialog.View()
 	}
 
 	// Overlay dialog in center

@@ -20,6 +20,8 @@ type KeyMap struct {
 	ModeToggle key.Binding
 	Quit       key.Binding
 	Close      key.Binding
+	Suspend    key.Binding
+	Worktree   key.Binding
 
 	// Terminal
 	PaneLeft  key.Binding
@@ -79,6 +81,14 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("x"),
 			key.WithHelp("x", "close"),
 		),
+		Suspend: key.NewBinding(
+			key.WithKeys("s"),
+			key.WithHelp("s", "suspend"),
+		),
+		Worktree: key.NewBinding(
+			key.WithKeys("w"),
+			key.WithHelp("w", "worktree"),
+		),
 		PaneLeft: key.NewBinding(
 			key.WithKeys("left", "h"),
 			key.WithHelp("←/h", "pane left"),
@@ -106,7 +116,9 @@ func (k KeyMap) ShortHelp() []key.Binding {
 		k.Add,
 		k.Profiles,
 		k.Delete,
+		k.Suspend,
 		k.Close,
+		k.Worktree,
 		k.ModeToggle,
 		k.Quit,
 	}

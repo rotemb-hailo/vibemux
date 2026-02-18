@@ -34,7 +34,7 @@ func (d *NativeDriver) Name() string {
 }
 
 // BuildCommand constructs the command for native execution.
-func (d *NativeDriver) BuildCommand(workDir string, profile *model.Profile) (*exec.Cmd, error) {
+func (d *NativeDriver) BuildCommand(workDir string, profile *model.Profile, opts SessionOpts) (*exec.Cmd, error) {
 	if err := d.Validate(profile); err != nil {
 		return nil, err
 	}
@@ -54,7 +54,8 @@ func (d *NativeDriver) BuildCommand(workDir string, profile *model.Profile) (*ex
 	command := parts[0]
 	args := parts[1:]
 
-	if command == "" || command == "claude" {
+	isClaude := command == "" || command == "claude"
+	if isClaude {
 		if d.claudePath != "" {
 			command = d.claudePath
 		} else {
@@ -62,6 +63,15 @@ func (d *NativeDriver) BuildCommand(workDir string, profile *model.Profile) (*ex
 		}
 	} else if command == "codex" && d.codexPath != "" {
 		command = d.codexPath
+	}
+
+	// Inject session flags for claude command only
+	if isClaude {
+		if opts.ResumeSessionID != "" {
+			args = append(args, "--resume", opts.ResumeSessionID)
+		} else if opts.SessionID != "" {
+			args = append(args, "--session-id", opts.SessionID)
+		}
 	}
 
 	cmd := exec.Command(command, args...)

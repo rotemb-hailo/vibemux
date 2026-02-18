@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 	"github.com/lazyvibe/vibemux/internal/model"
@@ -18,10 +20,14 @@ import (
 type Session interface {
 	// ID returns the session's unique identifier (project ID).
 	ID() string
+	// ClaudeSessionID returns the Claude --session-id value.
+	ClaudeSessionID() string
 	// Start launches the PTY process.
 	Start(ctx context.Context) error
 	// Stop terminates the PTY process.
 	Stop() error
+	// Suspend gracefully terminates the process for later resume.
+	Suspend() error
 	// Write sends data to the PTY stdin.
 	Write(data []byte) (int, error)
 	// Output returns the channel for receiving PTY output.
@@ -34,34 +40,41 @@ type Session interface {
 
 // PTYSession implements Session using creack/pty.
 type PTYSession struct {
-	id      string
-	cmd     *exec.Cmd
-	ptmx    *os.File
-	output  chan []byte
-	done    chan struct{}
-	status  model.SessionStatus
-	mu      sync.RWMutex
-	ctx     context.Context
-	cancel  context.CancelFunc
-	exitErr error
-	buffer  *RingBuffer // Output history buffer
+	id              string
+	claudeSessionID string
+	cmd             *exec.Cmd
+	ptmx            *os.File
+	output          chan []byte
+	done            chan struct{}
+	status          model.SessionStatus
+	mu              sync.RWMutex
+	ctx             context.Context
+	cancel          context.CancelFunc
+	exitErr         error
+	buffer          *RingBuffer // Output history buffer
 }
 
 // NewPTYSession creates a new PTY session.
-func NewPTYSession(id string, cmd *exec.Cmd) *PTYSession {
+func NewPTYSession(id, claudeSessionID string, cmd *exec.Cmd) *PTYSession {
 	return &PTYSession{
-		id:     id,
-		cmd:    cmd,
-		output: make(chan []byte, 256), // Buffered channel for output
-		done:   make(chan struct{}),
-		status: model.SessionStatusIdle,
-		buffer: NewRingBuffer(50000), // ~50KB history
+		id:              id,
+		claudeSessionID: claudeSessionID,
+		cmd:             cmd,
+		output:          make(chan []byte, 256), // Buffered channel for output
+		done:            make(chan struct{}),
+		status:          model.SessionStatusIdle,
+		buffer:          NewRingBuffer(50000), // ~50KB history
 	}
 }
 
 // ID returns the session identifier.
 func (s *PTYSession) ID() string {
 	return s.id
+}
+
+// ClaudeSessionID returns the Claude --session-id value.
+func (s *PTYSession) ClaudeSessionID() string {
+	return s.claudeSessionID
 }
 
 // Start launches the PTY process.
@@ -192,6 +205,57 @@ func (s *PTYSession) Stop() error {
 	}
 
 	s.status = model.SessionStatusStopped
+	return nil
+}
+
+// Suspend gracefully terminates the process for later resume.
+// Sends SIGTERM first, waits up to 3 seconds, then SIGKILL if needed.
+func (s *PTYSession) Suspend() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.status != model.SessionStatusRunning {
+		return nil
+	}
+
+	// Signal done to readers
+	select {
+	case <-s.done:
+	default:
+		close(s.done)
+	}
+
+	// Cancel context
+	if s.cancel != nil {
+		s.cancel()
+	}
+
+	// Try graceful termination with SIGTERM
+	if s.cmd.Process != nil {
+		_ = s.cmd.Process.Signal(syscall.SIGTERM)
+
+		// Wait up to 3 seconds for process to exit
+		exited := make(chan struct{})
+		go func() {
+			s.cmd.Wait()
+			close(exited)
+		}()
+
+		select {
+		case <-exited:
+			// Process exited gracefully
+		case <-time.After(3 * time.Second):
+			// Force kill
+			s.cmd.Process.Kill()
+		}
+	}
+
+	// Close PTY
+	if s.ptmx != nil {
+		s.ptmx.Close()
+	}
+
+	s.status = model.SessionStatusSuspended
 	return nil
 }
 

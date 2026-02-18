@@ -37,10 +37,36 @@ type ProfileStore interface {
 	GetDefault(ctx context.Context) (*model.Profile, error)
 }
 
+// SessionInfoStore defines the interface for session info persistence.
+type SessionInfoStore interface {
+	// ListSessionInfos returns all session infos for a project.
+	ListSessionInfos(ctx context.Context, projectID string) ([]model.SessionInfo, error)
+	// GetActiveSessionInfo returns a running or suspended session info for a project+worktree.
+	GetActiveSessionInfo(ctx context.Context, projectID, worktreeID string) (*model.SessionInfo, error)
+	// SaveSessionInfo creates or updates a session info.
+	SaveSessionInfo(ctx context.Context, info *model.SessionInfo) error
+	// DeleteSessionInfo removes a session info by ID.
+	DeleteSessionInfo(ctx context.Context, id string) error
+}
+
+// WorktreeStore defines the interface for worktree persistence.
+type WorktreeStore interface {
+	// ListWorktrees returns all worktrees for a project.
+	ListWorktrees(ctx context.Context, projectID string) ([]model.Worktree, error)
+	// GetWorktree retrieves a worktree by ID.
+	GetWorktree(ctx context.Context, id string) (*model.Worktree, error)
+	// SaveWorktree creates or updates a worktree.
+	SaveWorktree(ctx context.Context, wt *model.Worktree) error
+	// DeleteWorktree removes a worktree by ID.
+	DeleteWorktree(ctx context.Context, id string) error
+}
+
 // Store combines all storage interfaces.
 type Store interface {
 	ProjectStore
 	ProfileStore
+	SessionInfoStore
+	WorktreeStore
 	// Close releases any resources held by the store.
 	Close() error
 }

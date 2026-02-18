@@ -39,6 +39,8 @@ const (
 	SessionStatusStopped SessionStatus = "stopped"
 	// SessionStatusError indicates the session encountered an error.
 	SessionStatusError SessionStatus = "error"
+	// SessionStatusSuspended indicates the session is suspended (resumable).
+	SessionStatusSuspended SessionStatus = "suspended"
 )
 
 // NotificationConfig holds notification settings for a profile.

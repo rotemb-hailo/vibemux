@@ -47,7 +47,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if key.Matches(msg, a.keys.Quit) {
 			a.quitting = true
-			a.engine.CloseAll()
+			a.suspendAllAndPersist()
 			return a, tea.Quit
 		}
 
@@ -74,7 +74,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					runningIDs[s.ID()] = true
 				}
 			}
-			a.projectList.SetProjects(a.projects, runningIDs)
+			// Check store for suspended sessions
+			suspendedIDs := make(map[string]bool)
+			for _, p := range a.projects {
+				if !runningIDs[p.ID] {
+					if info, err := a.store.GetActiveSessionInfo(a.ctx, p.ID, ""); err == nil && info != nil && info.Status == model.SessionStatusSuspended {
+						suspendedIDs[p.ID] = true
+					}
+				}
+			}
+			a.projectList.SetProjectsWithSuspended(a.projects, runningIDs, suspendedIDs)
 		} else {
 			a.statusBar.SetMessage("Error loading projects: "+msg.Err.Error(), true)
 		}
@@ -150,6 +159,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Update project list
 		a.projectList.SetRunning(msg.ProjectID, true)
+		a.projectList.SetSuspended(msg.ProjectID, false)
 		// Update session tabs
 		a.sessionTabs.SetTabStatus(msg.ProjectID, model.SessionStatusRunning)
 		a.statusBar.SetMessage("Session started", false)
@@ -183,6 +193,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Continue listening
 		return a, tea.Batch(a.waitForOutput(msg.ProjectID), notifyCmd)
+
+	case SessionSuspendedMsg:
+		a.statusBar.SetMessage("Session suspended", false)
+		return a, nil
 
 	case SessionStoppedMsg:
 		if inst, ok := a.terminals[msg.ProjectID]; ok {
@@ -349,6 +363,18 @@ func (a App) handleDialogUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		return a, cmd
+	case DialogAddWorktree:
+		var cmd tea.Cmd
+		a.worktreeDialog, cmd = a.worktreeDialog.Update(msg)
+		if a.worktreeDialog.IsSubmitted() {
+			a.hideDialog()
+			return a, a.createWorktree()
+		}
+		if a.worktreeDialog.IsCancelled() {
+			a.hideDialog()
+			return a, nil
+		}
+		return a, cmd
 	}
 	return a, nil
 }
@@ -373,6 +399,13 @@ func (a App) handleTerminalControlKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if a.activeTermID != "" {
 			a.closeSession(a.activeTermID)
 			a.statusBar.SetMessage("Session closed", false)
+		}
+		return a, nil
+	case key.Matches(msg, a.keys.Suspend):
+		if a.activeTermID != "" {
+			if session, ok := a.engine.GetSession(a.activeTermID); ok && session.Status() == model.SessionStatusRunning {
+				return a, a.suspendSession(a.activeTermID)
+			}
 		}
 		return a, nil
 	}
@@ -517,6 +550,21 @@ func (a App) handleProjectsKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if project != nil {
 			a.closeSession(project.ID)
 			a.statusBar.SetMessage("Session closed", false)
+		}
+		return a, nil
+	case key.Matches(msg, a.keys.Suspend):
+		project := a.projectList.SelectedProject()
+		if project != nil {
+			if session, ok := a.engine.GetSession(project.ID); ok && session.Status() == model.SessionStatusRunning {
+				return a, a.suspendSession(project.ID)
+			}
+			a.statusBar.SetMessage("No running session to suspend", true)
+		}
+		return a, nil
+	case key.Matches(msg, a.keys.Worktree):
+		project := a.projectList.SelectedProject()
+		if project != nil {
+			a.showWorktreeDialog(project)
 		}
 		return a, nil
 	}

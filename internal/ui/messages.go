@@ -78,6 +78,12 @@ type SessionStatusMsg struct {
 	Status    model.SessionStatus
 }
 
+// SessionSuspendedMsg is sent when a session is suspended.
+type SessionSuspendedMsg struct {
+	ProjectID       string
+	ClaudeSessionID string
+}
+
 // ---------- UI Messages ----------
 
 // FocusChangedMsg is sent when focus changes between panes.
